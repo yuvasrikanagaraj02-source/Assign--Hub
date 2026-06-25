@@ -1,6 +1,6 @@
 # AssignHub — Academic Assignment Management System
 
-Full-stack web app: HTML/CSS/JS frontend + Node.js/Express backend + PostgreSQL.
+Full-stack web app: HTML/CSS/JS frontend + Node.js/Express backend + **MongoDB Atlas**.
 
 ---
 
@@ -10,29 +10,33 @@ Full-stack web app: HTML/CSS/JS frontend + Node.js/Express backend + PostgreSQL.
 assignhub/
 ├── backend/
 │   ├── config/
-│   │   ├── db.js            # PostgreSQL connection pool
-│   │   ├── schema.sql       # Database schema (tables, indexes, triggers)
-│   │   ├── setup-db.js      # Creates DB + applies schema
-│   │   └── seed.js          # Seeds admin + sample data
+│   │   └── db.js                # MongoDB Atlas connection (Mongoose)
 │   ├── middleware/
-│   │   ├── auth.js          # JWT authentication + role guards
-│   │   ├── upload.js        # Multer file upload config
-│   │   └── errorHandler.js  # Global error handler
+│   │   ├── auth.js              # JWT authentication + role guards
+│   │   ├── upload.js            # Multer file upload config
+│   │   └── errorHandler.js      # Global error handler
+│   ├── models/
+│   │   ├── User.js              # User schema (student / admin)
+│   │   ├── Assignment.js        # Assignment schema
+│   │   ├── Submission.js        # Submission schema
+│   │   ├── Notification.js      # Notification schema
+│   │   └── PasswordResetToken.js# OTP reset token schema
 │   ├── routes/
-│   │   ├── auth.js          # /api/auth/* (login, register, reset)
-│   │   ├── assignments.js   # /api/assignments/*
-│   │   ├── submissions.js   # /api/submissions/*
-│   │   ├── users.js         # /api/users/*
-│   │   ├── notifications.js # /api/notifications/*
-│   │   └── analytics.js     # /api/analytics/*
+│   │   ├── auth.js              # /api/auth/*
+│   │   ├── assignments.js       # /api/assignments/*
+│   │   ├── submissions.js       # /api/submissions/*
+│   │   ├── users.js             # /api/users/*
+│   │   ├── notifications.js     # /api/notifications/*
+│   │   └── analytics.js         # /api/analytics/*
 │   ├── uploads/
-│   │   ├── assignments/     # Assignment files uploaded by admin
-│   │   └── submissions/     # Student submission files
-│   ├── server.js            # Express app entry point
+│   │   ├── assignments/         # Assignment files uploaded by admin
+│   │   └── submissions/         # Student submission files
+│   ├── server.js                # Express app entry point
+│   ├── seed.js                  # Seeds admin account into MongoDB
 │   ├── package.json
-│   └── .env                 # ← YOU MUST EDIT THIS
+│   └── .env                     # ← YOU MUST EDIT THIS
 └── frontend/
-    ├── api.js               # Shared API client (injected into all pages)
+    ├── api.js                   # Shared API client (injected into all pages)
     ├── login.html
     ├── register.html
     ├── forgot-password.html
@@ -57,32 +61,53 @@ assignhub/
 ## Prerequisites
 
 - **Node.js** v18+ (`node -v`)
-- **PostgreSQL** v14+ (`psql --version`)
+- **MongoDB Atlas** account — [cloud.mongodb.com](https://cloud.mongodb.com) (free tier works)
+
+> PostgreSQL is no longer required. The database is fully hosted on MongoDB Atlas and works from any location after deployment.
 
 ---
 
-## Step 1 — Configure Environment
+## Step 1 — Set Up MongoDB Atlas
+
+1. Go to [cloud.mongodb.com](https://cloud.mongodb.com) and sign in / create a free account.
+2. Create a new **Project** and a free **M0 Cluster**.
+3. Under **Database Access** → Add a database user with a username and password.
+4. Under **Network Access** → Click **Add IP Address** → select **Allow Access from Anywhere** (`0.0.0.0/0`).
+5. Click **Connect** on your cluster → **Drivers** → copy the connection string. It looks like:
+   ```
+   mongodb+srv://youruser:yourpassword@cluster0.xxxxx.mongodb.net/
+   ```
+
+---
+
+## Step 2 — Configure Environment
 
 Edit `backend/.env`:
 
 ```env
 PORT=5000
-DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/assignhub
+NODE_ENV=development
+
+# Paste your MongoDB Atlas connection string here:
+MONGODB_URI=mongodb+srv://youruser:yourpassword@cluster0.xxxxx.mongodb.net/
+MONGODB_DB_NAME=assignhub
+
 JWT_SECRET=replace_with_64_random_chars
 JWT_EXPIRES_IN=7d
+
 ADMIN_EMAIL=admin@assignhub.edu
 ADMIN_PASSWORD=Admin@123
+
 FRONTEND_URL=http://localhost:5000
 UPLOAD_PATH=./uploads
 MAX_FILE_SIZE=10485760
-NODE_ENV=development
 ```
 
-Replace `YOUR_PASSWORD` with your PostgreSQL password.
+Only `MONGODB_URI` needs to be pasted from Atlas. Everything else can stay as-is for local development.
 
 ---
 
-## Step 2 — Install Dependencies
+## Step 3 — Install Dependencies
 
 ```bash
 cd backend
@@ -91,27 +116,17 @@ npm install
 
 ---
 
-## Step 3 — Setup Database
+## Step 4 — Seed Admin Account
 
 ```bash
-# From the backend/ directory:
-npm run setup-db
+node seed.js
 ```
 
-This creates the `assignhub` PostgreSQL database and applies the full schema.
+This creates the admin account in MongoDB:
+- **Email:** `admin@assignhub.edu`
+- **Password:** `Admin@123`
 
----
-
-## Step 4 — Seed Sample Data
-
-```bash
-npm run seed
-```
-
-This creates:
-- **Admin account**: `admin@assignhub.edu` / `Admin@123`
-- **Student accounts**: `aarav.patel@university.edu` / `Student@123` (and 4 more)
-- Sample assignments, submissions, and notifications
+> Run this only once. If run again it will safely skip if admin already exists.
 
 ---
 
@@ -130,11 +145,9 @@ Open **http://localhost:5000** in your browser.
 | Role    | Email / Roll No              | Password     |
 |---------|------------------------------|--------------|
 | Admin   | admin@assignhub.edu          | Admin@123    |
-| Student | aarav.patel@university.edu   | Student@123  |
-| Student | sneha.iyer@university.edu    | Student@123  |
-| Student | rohan.singh@university.edu   | Student@123  |
+| Student | *(register via the app)*     | *(your own)* |
 
-Students can also log in with their **roll number** (e.g., `23CS105`).
+Students register through the app and must be approved by the admin before they can log in. Students can log in with their **email or roll number**.
 
 ---
 
@@ -146,7 +159,7 @@ Students can also log in with their **roll number** (e.g., `23CS105`).
 | POST   | /api/auth/register            | Student registration     | Public   |
 | POST   | /api/auth/login               | Login (student or admin) | Public   |
 | GET    | /api/auth/me                  | Get current user         | Required |
-| POST   | /api/auth/forgot-password     | Request reset code       | Public   |
+| POST   | /api/auth/forgot-password     | Request reset OTP        | Public   |
 | POST   | /api/auth/verify-reset-token  | Verify OTP               | Public   |
 | POST   | /api/auth/reset-password      | Set new password         | Public   |
 | PUT    | /api/auth/profile             | Update profile           | Required |
@@ -172,18 +185,25 @@ Students can also log in with their **roll number** (e.g., `23CS105`).
 | GET    | /api/submissions/:id/download    | Download file            | Any     |
 
 ### Users
-| Method | Endpoint                   | Description              | Auth    |
-|--------|----------------------------|--------------------------|---------|
-| GET    | /api/users                 | List users               | Admin   |
-| GET    | /api/users/stats           | Dashboard stats          | Admin   |
-| GET    | /api/users/student-stats   | Student's own stats      | Student |
-| PATCH  | /api/users/:id/status      | Approve/suspend student  | Admin   |
-| DELETE | /api/users/:id             | Remove student           | Admin   |
+| Method | Endpoint                              | Description                  | Auth    |
+|--------|---------------------------------------|------------------------------|---------|
+| GET    | /api/users                            | List all users               | Admin   |
+| POST   | /api/users                            | Add student directly         | Admin   |
+| GET    | /api/users/stats                      | Admin dashboard stats        | Admin   |
+| GET    | /api/users/student-stats              | Student's own stats          | Student |
+| GET    | /api/users/pending-registrations      | List pending registrations   | Admin   |
+| GET    | /api/users/me                         | Get own profile              | Any     |
+| PUT    | /api/users/me                         | Update own profile           | Any     |
+| PUT    | /api/users/me/avatar                  | Update avatar                | Any     |
+| GET    | /api/users/:id                        | Get user by ID               | Admin   |
+| PATCH  | /api/users/:id/status                 | Approve / suspend student    | Admin   |
+| DELETE | /api/users/:id                        | Remove student               | Admin   |
 
 ### Notifications
 | Method | Endpoint                              | Auth    |
 |--------|---------------------------------------|---------|
 | GET    | /api/notifications                    | Any     |
+| GET    | /api/notifications/unread-count       | Any     |
 | PATCH  | /api/notifications/:id/read           | Any     |
 | PATCH  | /api/notifications/mark-all-read      | Any     |
 | DELETE | /api/notifications/:id                | Any     |
@@ -202,20 +222,20 @@ Students can also log in with their **roll number** (e.g., `23CS105`).
 ### Students
 - Register → wait for admin approval
 - Login with email or roll number
-- View active/upcoming assignments
-- Submit files (PDF, Word, Excel, PowerPoint, zip, images)
+- View active / upcoming assignments
+- Submit files (PDF, Word, Excel, PowerPoint, zip, images — max 10MB)
 - Track submission status and grades
 - View notifications (grade alerts, deadlines)
-- Update profile and password
+- Update profile, avatar, and password
 
 ### Admins
-- Predefined admin account (seeded)
-- Approve/reject student registrations
+- Predefined admin account (created via `node seed.js`)
+- Approve / reject student registrations
 - Create assignments with file attachments
 - View all submissions per assignment
 - Grade submissions with score + feedback
 - Broadcast notifications to all students
-- Analytics dashboard (completion rate, scores, trends)
+- Analytics dashboard (completion rate, scores, trends, department breakdown)
 - Manage students (approve, suspend, remove)
 
 ### Security
@@ -223,25 +243,34 @@ Students can also log in with their **roll number** (e.g., `23CS105`).
 - bcrypt password hashing (10 rounds)
 - Role-based route guards (admin / student)
 - Helmet security headers
-- File type validation on upload
-- SQL injection protection (parameterized queries)
+- File type + size validation on upload
+- MongoDB injection-safe (Mongoose ODM with typed schemas)
 - CORS configured
+
+---
+
+## Why MongoDB Atlas Instead of PostgreSQL?
+
+The original PostgreSQL setup worked locally but broke after deployment because most free hosting platforms (Render, Railway free tier, etc.) do not support persistent PostgreSQL connections or require paid add-ons. MongoDB Atlas provides a **free, cloud-hosted database** that is accessible from any server or location without any extra configuration — just paste the connection string and it works.
 
 ---
 
 ## Troubleshooting
 
-**"Database connection failed"**
-→ Check `DATABASE_URL` in `.env`. Ensure PostgreSQL is running: `pg_isready`
+**"MongoDB connection error"**
+→ Check `MONGODB_URI` in `.env`. Make sure your Atlas cluster is running and Network Access allows `0.0.0.0/0`.
 
 **"EADDRINUSE: port 5000"**
-→ Change `PORT` in `.env` or kill the process on 5000.
+→ Change `PORT` in `.env` or kill the process using port 5000.
 
 **Student login shows "awaiting approval"**
 → Log in as admin → Admin Registrations → Approve the student.
 
 **File upload fails**
-→ Check `uploads/` directory exists and is writable. Max size is 10MB by default.
+→ The `uploads/` directory is auto-created on first run. Check that `UPLOAD_PATH` in `.env` is writable. Max size is 10MB by default.
 
 **Reset password OTP not received**
-→ In development mode, the OTP is returned in the API response (`dev_token` field). Check browser DevTools → Network → forgot-password response.
+→ In development mode, the OTP is returned in the API response as `dev_token`. Check browser DevTools → Network → forgot-password response.
+
+**Admin account missing after fresh deploy**
+→ Run `node seed.js` once from the `backend/` directory to re-create it.
